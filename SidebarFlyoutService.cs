@@ -1,10 +1,9 @@
 using System;
-using System.Reflection;
 using System.Windows.Forms;
 
 namespace MusicBeePlugin
 {
-    // MusicBee's FileNewTab command (decompiled from MusicBee.exe v3.6): when the
+    // MusicBee's FileNewTab command (found by decompiling MusicBee.exe): when the
     // current layout has no Navigator panel docked (i.e. the left sidebar is
     // hidden), it pops the left sidebar out as a temporary flyout so the user can
     // pick what to open in the empty tab. We fill the tab straight away, so that
@@ -12,10 +11,8 @@ namespace MusicBeePlugin
     // does (the flyout's own close method, which puts the docked panels back).
     internal static class SidebarFlyoutService
     {
-        // Main form: static field holding the open sidebar flyout, or null.
-        private const string FlyoutField = "#=z4_TemWWQ5Lql";
-        // Flyout: close method called by MusicBee's Escape handler.
-        private const string FlyoutCloseMethod = "#=zy9Ubvnk=";
+        private static MusicBeeInternals.SidebarFlyout _members;
+        private static bool _membersSearched;
 
         public static bool IsOpen() => GetFlyout() != null;
 
@@ -26,11 +23,7 @@ namespace MusicBeePlugin
                 var flyout = GetFlyout();
                 if (flyout == null) return;
 
-                var close = flyout.GetType().GetMethod(FlyoutCloseMethod, BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
-                if (close != null)
-                    close.Invoke(flyout, null);
-                else
-                    Logger.Info($"[SidebarFlyout] Close method {FlyoutCloseMethod} not found on {flyout.GetType().FullName}; leaving the flyout open.");
+                _members.Close.Invoke(flyout, null);
             }
             catch (Exception ex)
             {
@@ -40,11 +33,16 @@ namespace MusicBeePlugin
 
         private static Form GetFlyout()
         {
-            var mainFormType = ReflectionHelper.MainWindow?.GetType();
-            if (mainFormType == null) return null;
+            if (!_membersSearched)
+            {
+                var mainFormType = ReflectionHelper.MainWindow?.GetType();
+                if (mainFormType == null) return null;
 
-            var field = ReflectionHelper.FindField(mainFormType, FlyoutField, ReflectionHelper.AnyStatic);
-            return field?.GetValue(null) as Form;
+                _membersSearched = true;
+                _members = MusicBeeInternals.TryFind("SidebarFlyout", () => MusicBeeInternals.FindSidebarFlyout(mainFormType));
+            }
+
+            return _members?.Current.GetValue(null) as Form;
         }
     }
 }
