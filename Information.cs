@@ -105,10 +105,8 @@ namespace MusicBeePlugin
 
             // Native panel fonts: rows use MusicBee's default font (title in
             // bold); the properties line uses the same font 1.5pt smaller.
-            Font baseFont = null;
-            try { baseFont = mbApi.Setting_GetDefaultFont(); } catch { }
-            if (baseFont != null)
-                Font = baseFont;
+            // Rows can override it, see PanelSettings.RowFonts.
+            Font = MusicBeeFont();
 
             propertiesFont = new Font(Font.FontFamily, Math.Max(1f, Font.SizeInPoints - 1.5f), Font.Style, GraphicsUnit.Point);
             propertiesRow = new SegmentedLabel { Font = propertiesFont };
@@ -145,6 +143,14 @@ namespace MusicBeePlugin
             Resize += (s, e) => PerformCustomLayout();
         }
 
+        // MusicBee's default font.
+        public static Font MusicBeeFont()
+        {
+            Font font = null;
+            try { font = mbApi.Setting_GetDefaultFont(); } catch { }
+            return font ?? Control.DefaultFont;
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -177,23 +183,19 @@ namespace MusicBeePlugin
                 Color background = SkinColor(ElementComponent.ComponentBackground, SystemColors.Control);
                 Color foreground = SkinColor(ElementComponent.ComponentForeground, SystemColors.ControlText);
 
-                // Blend foreground towards the background for literal template text
-                // (e.g. "by ", " - ") so it stays legible without competing with the
-                // clickable tag values.
-                Color dim = Color.FromArgb(
-                    (foreground.R + background.R) / 2,
-                    (foreground.G + background.G) / 2,
-                    (foreground.B + background.B) / 2);
+                Color dim = Dimmed(foreground, background);
 
                 BackColor = background;
                 emptyLabel.BackColor = background;
                 emptyLabel.ForeColor = dim;
 
-                foreach (var row in rows.Append(propertiesRow))
+                for (int i = 0; i < rows.Length; i++)
                 {
-                    row.BackColor = background;
-                    row.ForeColor = foreground;
-                    row.DimColor = dim;
+                    Color rowColor = PanelSettings.RowColors[i] ?? foreground;
+                    rows[i].BackColor = background;
+                    rows[i].ForeColor = rowColor;
+                    rows[i].DimColor = Dimmed(rowColor, background);
+                    rows[i].SetCustomFont(PanelSettings.RowFonts[i]);
                 }
 
                 ratingControl.BackColor = background;
@@ -201,6 +203,8 @@ namespace MusicBeePlugin
 
                 // Native panel: the properties line is plain foreground; it only
                 // looks secondary because of its smaller font.
+                propertiesRow.BackColor = background;
+                propertiesRow.ForeColor = foreground;
                 propertiesRow.DimColor = foreground;
             }
             catch (Exception ex)
@@ -208,6 +212,14 @@ namespace MusicBeePlugin
                 Logger.Error("Error applying Information theme", ex);
             }
         }
+
+        // Blends a row's colour towards the background, for literal template text
+        // (e.g. "by ", " - ") so it stays legible without competing with the
+        // clickable tag values.
+        private static Color Dimmed(Color foreground, Color background) => Color.FromArgb(
+            (foreground.R + background.R) / 2,
+            (foreground.G + background.G) / 2,
+            (foreground.B + background.B) / 2);
 
         private static Color SkinColor(ElementComponent component, Color fallback)
         {

@@ -25,18 +25,21 @@ any other version.
 
 ## What it does
 
-- Shows up to 7 configurable text rows built from MusicBee-style `<Tag>` placeholders
+- Shows up to 12 configurable text rows built from MusicBee-style `<Tag>` placeholders
   (e.g. `by <Artist>`, `on <Album>`), using MusicBee's own display field names (e.g.
   `<Title>`, `<Album Artist>`, `<Year>`). Empty rows are hidden. A row can also
   use file-property placeholders that aren't taggable fields: `<Type>`, `<Sample
   Rate>`, `<Bitrate>`, `<Bit Depth>`, `<Channels>`, `<Duration>`/`<Time>`, `<Size>`,
   `<Date Added>`, `<Date Modified>`, `<Last Played>`, `<Play Count>`, `<Skip Count>`.
+- Each row can have its own font (typeface, style and size) and text colour, set with
+  the buttons next to it in Settings. "X" goes back to MusicBee's default font and the
+  skin's colour. A chosen font is used exactly as picked, also for the title.
 - Multi-value tags (Artist, Genre) are split so every individual value is its own
   segment. Hovering a segment underlines just that value; clicking it browses to that
   value in MusicBee's **Thumbnail Browser** panel if one is open (like clicking it
   there yourself), or otherwise opens a new tab filtered to it. Ctrl+click always opens
   a filtered tab instead. The album value filters by album + album artist together.
-  The title is shown bold and, like in the native panel, isn't clickable.
+  The title is shown bold (unless its row has its own font) and, like in the native panel, isn't clickable.
 - Artwork can be shown **Above**, **Below**, **Left**, **Right** of the text, or not at
   all. Double-click it to open MusicBee's own full-size artwork viewer. Right-click
   shows MusicBee's native artwork context menu when it can be found; otherwise a small
@@ -53,8 +56,8 @@ any other version.
   tags show the values shared by all of them, duration sums to a total instead, and
   artwork only shows when the whole selection belongs to one album. Changing the
   rating from the panel applies it to every selected track.
-- **Settings...** (header right-click, or Arrange Panels' "...") edits the 7 row
-  templates, the artwork position, and whether the rating and properties line are
+- **Settings...** (header right-click, or Arrange Panels' "...") edits the 12 row
+  templates and their fonts and colours, the artwork position, and whether the rating and properties line are
   shown. Saved as plain text in MusicBee's data folder
   (`...\MusicBee\Information\settings.txt`, or the portable install's own data
   folder).

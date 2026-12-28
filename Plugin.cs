@@ -123,7 +123,7 @@ namespace MusicBeePlugin
 
             try
             {
-                using (var form = new ConfigForm())
+                using (var form = new ConfigForm(Information.MusicBeeFont()))
                 {
                     if (form.ShowDialog(mainWindow) == DialogResult.OK)
                         panel?.RefreshTrackInfo();

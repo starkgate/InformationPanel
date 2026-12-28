@@ -69,6 +69,7 @@ namespace MusicBeePlugin
         private int _measuredWidth = -1;
         private int _measuredHeight;
         private int _hoveredIndex = -1;
+        private bool _hasCustomFont;
 
         public event Action<TrackInfoSegment> SegmentClicked;
 
@@ -96,6 +97,19 @@ namespace MusicBeePlugin
             }
         }
 
+        // A font chosen by the user is used exactly as is, also for segments that
+        // are bold by default (the title). Null goes back to the parent's font.
+        public void SetCustomFont(Font font)
+        {
+            bool wasCustom = _hasCustomFont;
+            _hasCustomFont = font != null;
+            Font = font;
+
+            // same font, but bold segments now use a different one
+            if (_hasCustomFont != wasCustom)
+                OnFontChanged(EventArgs.Empty);
+        }
+
         protected override void OnFontChanged(EventArgs e)
         {
             _boldFont?.Dispose();
@@ -119,7 +133,9 @@ namespace MusicBeePlugin
 
         private Font BoldFont => _boldFont ?? (_boldFont = new Font(Font, FontStyle.Bold));
 
-        private Font FontFor(TrackInfoSegment seg) => seg.Bold ? BoldFont : Font;
+        private Font FontFor(TrackInfoSegment seg) => IsBold(seg) ? BoldFont : Font;
+
+        private bool IsBold(TrackInfoSegment seg) => seg.Bold && !_hasCustomFont;
 
         // Only wrapping makes the layout depend on the width.
         protected override void OnResize(EventArgs e)
@@ -133,9 +149,10 @@ namespace MusicBeePlugin
         private void UpdateLineHeight()
         {
             var max = new Size(short.MaxValue, short.MaxValue);
-            _lineHeight = Math.Max(
-                TextRenderer.MeasureText("Ag", Font, max, TextFlags).Height,
-                TextRenderer.MeasureText("Ag", BoldFont, max, TextFlags).Height) + 2;
+            int height = TextRenderer.MeasureText("Ag", Font, max, TextFlags).Height;
+            if (!_hasCustomFont)
+                height = Math.Max(height, TextRenderer.MeasureText("Ag", BoldFont, max, TextFlags).Height);
+            _lineHeight = height + 2;
         }
 
         // The height needed to show every segment at the given width.
@@ -184,14 +201,14 @@ namespace MusicBeePlugin
                 }
 
                 runText.Append(seg.Text);
-                int end = runStart + RunWidth(runText, seg.Bold);
+                int end = runStart + RunWidth(runText, IsBold(seg));
 
                 if (seg.WrapBefore && x > 0 && end > width)
                 {
                     line++;
                     x = runStart = 0;
                     runText.Clear().Append(seg.Text);
-                    end = RunWidth(runText, seg.Bold);
+                    end = RunWidth(runText, IsBold(seg));
                 }
 
                 if (apply)
