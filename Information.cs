@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -22,12 +21,6 @@ namespace MusicBeePlugin
     {
         private const int ArtworkMargin = 6;
         private const int MinTextWidth = 60;
-
-        // MusicBee's scrollable container (decompiled, v3.6): vertical scroll
-        // value in this public int property, in units of the protected int field
-        // (pixels per unit, default 1).
-        private const string HostScrollPositionProperty = "#=zqD01yizSbC3X";
-        private const string HostScrollUnitField = "#=zZj2UiKUrDgRB";
 
         private static readonly Regex TagRegex = new Regex("<([^<>]+)>");
 
@@ -74,8 +67,7 @@ namespace MusicBeePlugin
         private readonly Control host;
         private bool _nativeScrollFailed;
         private bool _hostScrollResolved;
-        private PropertyInfo _hostScrollPosition;
-        private FieldInfo _hostScrollUnit;
+        private MusicBeeInternals.ScrollHost _hostScroll;
         private bool _inLayout;
 
         // The shown files: the playing track, or the selected ones. Tags and
@@ -986,19 +978,13 @@ namespace MusicBeePlugin
                 if (!_hostScrollResolved)
                 {
                     _hostScrollResolved = true;
-                    var type = host.GetType();
-
-                    var position = type.GetProperty(HostScrollPositionProperty, BindingFlags.Public | BindingFlags.Instance);
-                    _hostScrollPosition = position?.PropertyType == typeof(int) ? position : null;
-
-                    var unit = ReflectionHelper.FindField(type, HostScrollUnitField, BindingFlags.NonPublic | BindingFlags.Instance);
-                    _hostScrollUnit = unit?.FieldType == typeof(int) ? unit : null;
+                    _hostScroll = MusicBeeInternals.TryFind("Scroll", () => MusicBeeInternals.FindScrollHost(host.GetType()));
                 }
 
-                if (_hostScrollPosition == null) return -1;
+                if (_hostScroll == null) return -1;
 
-                int unitPixels = _hostScrollUnit == null ? 1 : Math.Max(1, (int)_hostScrollUnit.GetValue(host));
-                return Math.Max(0, (int)_hostScrollPosition.GetValue(host)) * unitPixels;
+                int unitPixels = _hostScroll.UnitPixels == null ? 1 : Math.Max(1, (int)_hostScroll.UnitPixels.GetValue(host));
+                return Math.Max(0, (int)_hostScroll.Position.GetValue(host)) * unitPixels;
             }
             catch
             {

@@ -7,9 +7,10 @@ individual artists, genres, album name and other tags are clickable. Clicking at
 to browse to the relevant item in the thumbnail browser. Ctrl+click opens a new tab
 with a filter, like the native MusicBee track info panel does.
 
-NB: This was only tested with MusicBee 3.7.9744! The plugin relies on brittle
-and undocumented connections to the MusicBee API, there is no guarantee it will work
-on any other version.
+NB: This was only tested with MusicBee 3.7.9744 and 3.7.9856! The plugin relies on
+undocumented MusicBee internals. It finds them by structure rather than by name, so
+it should survive ordinary MusicBee updates, but there is no guarantee it will work on
+any other version.
 
 ## Setup
 
@@ -64,10 +65,12 @@ on any other version.
 ## Known limitations
 
 - Several pieces of this plugin rely on MusicBee internals rather than the plugin API
-  (found by decompiling MusicBee.exe v3.6), since there's no public API for them:
+  (found by decompiling MusicBee.exe), since there's no public API for them:
   selected-file notifications, the header's right-click menu, driving the Thumbnail
   Browser panel, native scroll-host sizing, and opening the native full-size artwork
-  viewer. A MusicBee update can break any of these. Each one fails gracefully instead
+  viewer. MusicBee's internal names change with every build, so these are located by
+  shape (signatures, types, and what methods do - see `MusicBeeInternals.cs`). An update
+  that restructures them can still break any of these. Each one fails gracefully instead
   of crashing the panel (a filtered tab opens instead of browsing the Thumbnail
   Browser, a standard scrollbar is used, a fallback artwork menu is shown, etc.) and
   logs why to `Information\error.log` in MusicBee's data folder.

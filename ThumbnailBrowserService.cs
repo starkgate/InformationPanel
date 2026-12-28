@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -13,44 +12,31 @@ namespace MusicBeePlugin
     // Drives MusicBee's built-in "Thumbnail Browser" panel the same way a user
     // would: (1) pick the category (Artist/Genre/Year...) from the panel header's
     // own drop-down menu, then (2) select the matching entry in the list, which
-    // filters the main panel. MusicBee has no public API for this, so everything
-    // here was found by decompiling MusicBee.exe (v3.6) - see the notes on each
-    // step. Member names are obfuscated but stable within a MusicBee build; each
-    // lookup is also checked against its expected signature, and on any mismatch
-    // this logs what failed and returns false so the caller opens a filtered tab
-    // instead.
+    // filters the main panel. MusicBee has no public API for this, so it goes
+    // through internals located by MusicBeeInternals (by shape, as their names
+    // change with every MusicBee build). On any mismatch this logs what failed and
+    // returns false so the caller opens a filtered tab instead.
     internal static class ThumbnailBrowserService
     {
-        // Main form: static "current tab" state object.
-        private const string CurrentTabField = "#=zJgnXV15D9J4B";
-        // Tab state: that tab's Thumbnail Browser control (null if not in layout).
-        private const string TabBrowserField = "#=zXc$O5F9HVY2u";
-        // Browser: struct copy of the tab's browse settings; its first field is the category (TagCode).
-        private const string BrowserSettingsField = "#=z0Bs1pAc=";
-        private const string SettingsCategoryField = "#=zrbFJ8WU=";
-        // Browser: the inner thumbnail list control.
-        private const string BrowserListField = "#=z$UqHjL_IOTxO";
-        // Browser: select(value, notify) - normalises the value like MusicBee's own
-        // sort keys; notify=true raises the same event as a user click (filters
-        // the main panel); notify=false selects only an exact match, silently.
-        private const string SelectValueMethod = "#=z7s_GYqHmn9Bm";
-        // Browser: currently selected entry key, or null for none/"All".
-        private const string SelectedValueMethod = "#=zTYUhtK4_qRn3";
-        // Inner list: selected index, ensure-row-visible(row), items per row.
-        private const string ListSelectedIndexMethod = "#=zWCoeRc4WhWuM";
-        private const string ListEnsureRowVisibleMethod = "#=zUoXjOFxTWtqd";
-        private const string ListItemsPerRowField = "#=zNxDG8E2eODmL";
-        // Inner list, for albums (see SelectAlbum): entries, entry key, album id
-        // -> track map, track get-tag(TagCode), select(index, userInitiated, notify).
-        private const string ListItemsField = "#=zUXm5OgtwMVJJ";
-        private const string ListItemKeyField = "#=zhYEfJLE=";
-        private const string ListAlbumTracksField = "#=zdLmHsDRmvIgOjEd0kA==";
-        private const string TrackGetTagMethod = "#=zn_A54M8SH1hf";
-        private const string ListSelectIndexMethod = "#=zvfWTxgP$2vtI";
-
         private const int RebuildTimeoutMs = 5000;
 
-        private static Type _tagCodeType;
+        private static MusicBeeInternals.ThumbnailBrowser _members;
+        private static bool _membersSearched;
+
+        // Located once per session; null if this MusicBee build isn't supported.
+        private static MusicBeeInternals.ThumbnailBrowser GetMembers()
+        {
+            if (!_membersSearched)
+            {
+                var mainForm = MainWindow;
+                if (mainForm == null) return null;
+
+                _membersSearched = true;
+                _members = MusicBeeInternals.TryFind("ThumbnailBrowser",
+                    () => MusicBeeInternals.FindThumbnailBrowser(mainForm.GetType()));
+            }
+            return _members;
+        }
 
         public static async Task<bool> TryBrowseToAsync(TrackInfoSegment segment)
         {
@@ -58,6 +44,8 @@ namespace MusicBeePlugin
 
             try
             {
+                if (GetMembers() == null) return false;
+
                 // no (visible) Thumbnail Browser in the current tab, or no category for this field
                 Control browser = GetCurrentTabBrowser();
                 if (browser == null || !browser.Visible || browser.Width <= 0 || browser.Height <= 0)
@@ -98,25 +86,8 @@ namespace MusicBeePlugin
 
         private static Control GetCurrentTabBrowser()
         {
-            var mainForm = MainWindow;
-            if (mainForm == null) return null;
-
-            var tabField = FindField(mainForm.GetType(), CurrentTabField, AnyStatic);
-            object tab = tabField?.GetValue(null);
-            if (tab == null)
-            {
-                Logger.Info($"[ThumbnailBrowser] Current tab field {CurrentTabField} not found on {mainForm.GetType().FullName}.");
-                return null;
-            }
-
-            var browserField = FindField(tab.GetType(), TabBrowserField, AnyInstance);
-            if (browserField == null || !typeof(Control).IsAssignableFrom(browserField.FieldType))
-            {
-                Logger.Info($"[ThumbnailBrowser] Tab browser field {TabBrowserField} not found on {tab.GetType().FullName}.");
-                return null;
-            }
-
-            return browserField.GetValue(tab) as Control;
+            object tab = _members.CurrentTab.GetValue(null);
+            return tab == null ? null : _members.TabBrowser.GetValue(tab) as Control;
         }
 
         // Plugin MetaDataType codes match MusicBee's internal TagCode values for
@@ -125,20 +96,10 @@ namespace MusicBeePlugin
         private static bool TryMapCategory(MetaDataType field, out object tagCode)
         {
             tagCode = null;
-            if (_tagCodeType == null)
-            {
-                _tagCodeType = MusicBeeAssembly?.GetType("MusicBee.Media.TagCode", false);
-                if (_tagCodeType == null)
-                {
-                    Logger.Info("[ThumbnailBrowser] MusicBee.Media.TagCode type not found.");
-                    return false;
-                }
-            }
-
             string name = field == MetaDataType.Year ? "YearOnly" : field.ToString();
             try
             {
-                tagCode = Enum.Parse(_tagCodeType, name, true);
+                tagCode = Enum.Parse(_members.TagCode, name, true);
                 return true;
             }
             catch
@@ -149,11 +110,7 @@ namespace MusicBeePlugin
 
         private static object GetCurrentCategory(Control browser)
         {
-            var settingsField = FindField(browser.GetType(), BrowserSettingsField, AnyInstance);
-            object settings = settingsField?.GetValue(browser);
-            if (settings == null) return null;
-
-            return FindField(settings.GetType(), SettingsCategoryField, AnyInstance)?.GetValue(settings);
+            return _members.Category.GetValue(_members.Settings.GetValue(browser));
         }
 
         // Step 1: MusicBee's own header drop-down builds its category items once
@@ -187,7 +144,7 @@ namespace MusicBeePlugin
         // then search it and its submenus (the "more categories" entries).
         private static ToolStripMenuItem FindCategoryMenuItem(Control browser, object tagCode)
         {
-            object albumTag = Enum.Parse(_tagCodeType, "Album");
+            object albumTag = Enum.Parse(_members.TagCode, "Album");
 
             ToolStripItem[] categoryItems = GetAllFields(browser.GetType(), AnyInstance)
                 .Where(f => f.FieldType == typeof(ToolStripItem[]))
@@ -252,7 +209,7 @@ namespace MusicBeePlugin
         // until that thread has exited means the new list is fully in place.
         private static async Task<bool> WaitForListRebuild(Control browser)
         {
-            var list = FindField(browser.GetType(), BrowserListField, AnyInstance)?.GetValue(browser);
+            var list = _members.List.GetValue(browser);
             if (list == null) return false;
 
             var threadField = GetAllFields(list.GetType(), AnyInstance).FirstOrDefault(f => f.FieldType == typeof(Thread));
@@ -281,13 +238,8 @@ namespace MusicBeePlugin
         // filters the main panel.
         private static bool SelectValue(Control browser, string value)
         {
-            var select = browser.GetType().GetMethod(SelectValueMethod, AnyInstance, null, new[] { typeof(string), typeof(bool) }, null);
-            var selected = browser.GetType().GetMethod(SelectedValueMethod, AnyInstance, null, Type.EmptyTypes, null);
-            if (select == null || selected == null || selected.ReturnType != typeof(string))
-            {
-                Logger.Info("[ThumbnailBrowser] Select/selected-value methods not found.");
-                return false;
-            }
+            var select = _members.Select;
+            var selected = _members.SelectedValue;
 
             string previous = selected.Invoke(browser, null) as string;
 
@@ -316,28 +268,15 @@ namespace MusicBeePlugin
         // which raises the same event as a click.
         private static bool SelectAlbum(Control browser, string album, string albumArtist, string albumId)
         {
-            var list = FindField(browser.GetType(), BrowserListField, AnyInstance)?.GetValue(browser);
+            var list = _members.List.GetValue(browser);
             if (list == null) return false;
 
-            var items = FindField(list.GetType(), ListItemsField, AnyInstance)?.GetValue(list) as Array;
-            var select = FindMethod(list.GetType(), ListSelectIndexMethod, typeof(int), typeof(bool), typeof(bool));
-            if (items == null || select == null)
-            {
-                Logger.Info("[ThumbnailBrowser] Album list items / select-by-index not found.");
-                return false;
-            }
-
-            var keyField = FindField(items.GetType().GetElementType(), ListItemKeyField, AnyInstance);
-            if (keyField == null || keyField.FieldType != typeof(string))
-            {
-                Logger.Info("[ThumbnailBrowser] Album list item key field not found.");
-                return false;
-            }
+            if (!(_members.ListItems.GetValue(list) is Array items)) return false;
 
             string[] ids = new string[items.Length];
             for (int i = 0; i < items.Length; i++)
             {
-                string key = keyField.GetValue(items.GetValue(i)) as string;
+                string key = _members.ItemKey.GetValue(items.GetValue(i)) as string;
                 int sep = key?.LastIndexOf('\0') ?? -1;
                 ids[i] = sep >= 0 ? key.Substring(sep + 1) : null;
             }
@@ -353,38 +292,25 @@ namespace MusicBeePlugin
             if (index < 0)
                 return false;
 
-            select.Invoke(list, new object[] { index, false, true });
+            _members.SelectIndex.Invoke(list, new object[] { index, false, true });
             ScrollSelectionIntoView(browser);
             return true;
         }
 
         private static int FindAlbumByTags(object list, string[] ids, string album, string albumArtist)
         {
-            if (!(FindField(list.GetType(), ListAlbumTracksField, AnyInstance)?.GetValue(list) is System.Collections.IDictionary tracks))
-            {
-                Logger.Info("[ThumbnailBrowser] Album id -> track map not found.");
+            // optional lookup: already logged if it failed
+            var getTag = _members.TrackGetTag;
+            if (getTag == null || !(_members.AlbumTracks?.GetValue(list) is System.Collections.IDictionary tracks))
                 return -1;
-            }
 
-            object albumTag = Enum.Parse(_tagCodeType, "Album");
-            object albumArtistTag = Enum.Parse(_tagCodeType, "AlbumArtist");
-            MethodInfo getTag = null;
+            object albumTag = Enum.Parse(_members.TagCode, "Album");
+            object albumArtistTag = Enum.Parse(_members.TagCode, "AlbumArtist");
 
             for (int i = 0; i < ids.Length; i++)
             {
                 object track = ids[i] == null ? null : tracks[ids[i]];
                 if (track == null) continue;
-
-                // every entry's track is the same type: look the method up once
-                if (getTag == null)
-                {
-                    getTag = FindMethod(track.GetType(), TrackGetTagMethod, _tagCodeType);
-                    if (getTag == null || getTag.ReturnType != typeof(string))
-                    {
-                        Logger.Info("[ThumbnailBrowser] Track get-tag method not found.");
-                        return -1;
-                    }
-                }
 
                 if (string.Equals(getTag.Invoke(track, new[] { albumTag }) as string, album, StringComparison.OrdinalIgnoreCase)
                     && (string.IsNullOrEmpty(albumArtist)
@@ -402,24 +328,16 @@ namespace MusicBeePlugin
         {
             try
             {
-                var list = FindField(browser.GetType(), BrowserListField, AnyInstance)?.GetValue(browser);
+                var list = _members.List.GetValue(browser);
                 if (list == null) return;
 
-                var listType = list.GetType();
-                var indexMethod = listType.GetMethod(ListSelectedIndexMethod, AnyInstance, null, Type.EmptyTypes, null);
-                var ensureVisible = listType.GetMethod(ListEnsureRowVisibleMethod, AnyInstance, null, new[] { typeof(int) }, null);
-                var perRowField = FindField(listType, ListItemsPerRowField, AnyInstance);
+                // optional lookup: already logged if it failed
+                if (_members.EnsureRowVisible == null) return;
 
-                if (indexMethod?.ReturnType != typeof(int) || ensureVisible == null || perRowField?.FieldType != typeof(int))
-                {
-                    Logger.Info("[ThumbnailBrowser] Scroll members not found; skipping scroll.");
-                    return;
-                }
-
-                int index = (int)indexMethod.Invoke(list, null);
-                int perRow = Math.Max(1, (int)perRowField.GetValue(list));
+                int index = (int)_members.SelectedIndex.Invoke(list, null);
+                int perRow = Math.Max(1, (int)_members.ItemsPerRow.GetValue(list));
                 if (index >= 0)
-                    ensureVisible.Invoke(list, new object[] { index / perRow });
+                    _members.EnsureRowVisible.Invoke(list, new object[] { index / perRow });
             }
             catch (Exception ex)
             {

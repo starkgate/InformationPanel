@@ -18,26 +18,6 @@ namespace MusicBeePlugin
         // MusicBee.Media.TagCode and ApplicationCommand.
         public static Assembly MusicBeeAssembly => MainWindow?.GetType().Assembly;
 
-        public static FieldInfo FindField(Type type, string name, BindingFlags flags)
-        {
-            for (var t = type; t != null; t = t.BaseType)
-            {
-                var field = t.GetField(name, flags | BindingFlags.DeclaredOnly);
-                if (field != null) return field;
-            }
-            return null;
-        }
-
-        public static MethodInfo FindMethod(Type type, string name, params Type[] parameterTypes)
-        {
-            for (var t = type; t != null; t = t.BaseType)
-            {
-                var method = t.GetMethod(name, AnyInstance | BindingFlags.DeclaredOnly, null, parameterTypes, null);
-                if (method != null) return method;
-            }
-            return null;
-        }
-
         // Fields declared by MusicBee's own classes, i.e. excluding those
         // inherited from WinForms' Control and its ancestors.
         public static IEnumerable<FieldInfo> GetAllFields(Type type, BindingFlags flags)

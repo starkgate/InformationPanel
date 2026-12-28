@@ -37,9 +37,11 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ConfigForm.cs" />
+    <Compile Include="ILReader.cs" />
     <Compile Include="Logger.cs" />
     <Compile Include="MusicBeeCommandInvoker.cs" />
     <Compile Include="MusicBeeInterface.cs" />
+    <Compile Include="MusicBeeInternals.cs" />
     <Compile Include="NativeArtworkMenuService.cs" />
     <Compile Include="PanelSettings.cs" />
     <Compile Include="Plugin.cs" />
